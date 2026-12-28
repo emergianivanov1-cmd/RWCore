@@ -21,14 +21,18 @@ public class Config {
 
     public static void save() {
         Properties p = new Properties();
-        p.setProperty("accent", String.valueOf(accent));
+        p.setProperty("accent", "" + accent);
         for (Module m : Client.MODULES) {
-            p.setProperty(m.name + ".on", String.valueOf(m.enabled));
-            p.setProperty(m.name + ".key", String.valueOf(m.key));
+            p.setProperty(m.name + ".on", "" + m.enabled);
+            p.setProperty(m.name + ".key", "" + m.key);
+            p.setProperty(m.name + ".x", "" + m.x);
+            p.setProperty(m.name + ".y", "" + m.y);
+            p.setProperty(m.name + ".size", "" + m.size);
+            p.setProperty(m.name + ".color", "" + m.color);
         }
         for (int i = 0; i < 3; i++) {
             p.setProperty("macro" + i, macroText[i]);
-            p.setProperty("macro" + i + ".key", String.valueOf(macroKey[i]));
+            p.setProperty("macro" + i + ".key", "" + macroKey[i]);
         }
         try (Writer w = Files.newBufferedWriter(file(slot))) {
             p.store(w, "RWCore");
@@ -37,21 +41,28 @@ public class Config {
         }
     }
 
+    private static int num(Properties p, String k, int def) {
+        return Integer.parseInt(p.getProperty(k, "" + def));
+    }
+
     public static void load(int n) {
         slot = n;
         if (!Files.exists(file(n))) return;
         Properties p = new Properties();
         try (Reader r = Files.newBufferedReader(file(n))) {
             p.load(r);
-            accent = Integer.parseInt(p.getProperty("accent", "" + DEFAULT_ACCENT));
+            accent = num(p, "accent", DEFAULT_ACCENT);
             for (Module m : Client.MODULES) {
-                boolean on = Boolean.parseBoolean(p.getProperty(m.name + ".on", "false"));
-                if (on != m.enabled) m.toggle();
-                m.key = Integer.parseInt(p.getProperty(m.name + ".key", "-1"));
+                if (Boolean.parseBoolean(p.getProperty(m.name + ".on")) != m.enabled) m.toggle();
+                m.key = num(p, m.name + ".key", -1);
+                m.x = num(p, m.name + ".x", m.x);
+                m.y = num(p, m.name + ".y", m.y);
+                m.size = Float.parseFloat(p.getProperty(m.name + ".size", "1"));
+                m.color = num(p, m.name + ".color", 0);
             }
             for (int i = 0; i < 3; i++) {
                 macroText[i] = p.getProperty("macro" + i, "");
-                macroKey[i] = Integer.parseInt(p.getProperty("macro" + i + ".key", "-1"));
+                macroKey[i] = num(p, "macro" + i + ".key", -1);
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -60,9 +71,14 @@ public class Config {
 
     public static void reset() {
         accent = DEFAULT_ACCENT;
-        for (Module m : Client.MODULES) {
+        for (int i = 0; i < Client.MODULES.size(); i++) {
+            Module m = Client.MODULES.get(i);
             if (m.enabled) m.toggle();
             m.key = -1;
+            m.x = 5;
+            m.y = 5 + i * 12;
+            m.size = 1;
+            m.color = 0;
         }
         for (int i = 0; i < 3; i++) {
             macroText[i] = "";
