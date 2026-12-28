@@ -4,6 +4,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -12,19 +14,30 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class Effect extends Module {
-    public enum Type { CIRCLE, WAVE, THUNDER, SQUARE, STAR, SPIRAL, LANDING, TRAIL, HAT, HALO, ORBIT, RINGS, WINGS, BLOCK }
+    public enum Type { JUMP, TRAIL, AURA, HEAD, WINGS, KILL, SOUND, BLOCK }
 
-    private record Burst(Vec3 pos, long time) {}
+    private record Burst(Vec3 pos, long time, boolean landing) {}
 
-    private final Type type;
+    public final Type type;
     private final List<Burst> bursts = new ArrayList<>();
     private boolean ground = true;
+    private double angle = 0.3, lastAngle = 0.3, speed;
+    private int ticks;
     private VertexConsumer buf;
     private PoseStack.Pose pose;
 
     public Effect(String name, String desc, Type type) {
         super(name, desc, Category.VISUAL);
         this.type = type;
+        styles = switch (type) {
+            case JUMP -> new String[]{"Круги", "Волна", "Молнии", "Квадраты", "Звезда", "Спираль", "Лучи"};
+            case TRAIL -> new String[]{"Лента", "Две линии", "Кольца", "ДНК"};
+            case AURA -> new String[]{"Орбита", "Кольца"};
+            case HEAD -> new String[]{"Шляпа", "Нимб", "Корона"};
+            case KILL -> new String[]{"Молнии", "Круги", "Спираль", "Лучи"};
+            case SOUND -> new String[]{"Уровень", "Опыт", "Гром", "Наковальня"};
+            default -> new String[]{};
+        };
     }
 
     @Override
@@ -37,14 +50,35 @@ public class Effect extends Module {
         long now = System.currentTimeMillis();
         bursts.removeIf(b -> now - b.time > (type == Type.TRAIL ? 700 : 1200));
         boolean on = mc.player.onGround();
-        if (type == Type.TRAIL) {
-            bursts.add(new Burst(mc.player.position(), now));
-        } else {
-            boolean jumped = ground && !on && mc.player.getDeltaMovement().y > 0;
-            boolean landed = !ground && on;
-            if (type == Type.LANDING ? landed : jumped) bursts.add(new Burst(mc.player.position(), now));
+        Vec3 v = mc.player.getDeltaMovement();
+        if (type == Type.TRAIL) bursts.add(new Burst(mc.player.position(), now, false));
+        if (type == Type.JUMP) {
+            if (ground && !on && v.y > 0) bursts.add(new Burst(mc.player.position(), now, false));
+            if (!ground && on) bursts.add(new Burst(mc.player.position(), now, true));
+        }
+        if (type == Type.WINGS) {
+            ticks++;
+            lastAngle = angle;
+            double move = Math.sqrt(v.horizontalDistanceSqr());
+            double target = 0.35 + Math.sin(ticks * (on ? 0.12 : 0.6)) * (on ? 0.1 : 0.45)
+                    + move * 1.6 - (on ? 0 : v.y * 0.8);
+            speed = (speed + (target - angle) * 0.18) * 0.75;
+            angle += speed;
         }
         ground = on;
+    }
+
+    public void kill(Minecraft mc, Vec3 pos) {
+        if (type == Type.KILL) bursts.add(new Burst(pos, System.currentTimeMillis(), false));
+        if (type == Type.SOUND) {
+            SoundEvent s = switch (style % 4) {
+                case 1 -> SoundEvents.EXPERIENCE_ORB_PICKUP;
+                case 2 -> SoundEvents.LIGHTNING_BOLT_THUNDER;
+                case 3 -> SoundEvents.ANVIL_LAND;
+                default -> SoundEvents.PLAYER_LEVELUP;
+            };
+            mc.player.playSound(s, 1f, 1f);
+        }
     }
 
     private int fade(double a) {
@@ -63,7 +97,6 @@ public class Effect extends Module {
         vertex(d, color);
     }
 
-    // линия из двух скрещенных лент
     private void line(Vec3 a, Vec3 b, double w, int c) {
         Vec3 dir = b.subtract(a);
         if (dir.lengthSqr() < 1.0E-6) return;
@@ -75,8 +108,8 @@ public class Effect extends Module {
         quad(a.add(up), b.add(up), b.subtract(up), a.subtract(up), c);
     }
 
-    private static Vec3 around(Vec3 p, double r, double angle, double y) {
-        return p.add(Math.cos(angle) * r, y, Math.sin(angle) * r);
+    private static Vec3 around(Vec3 p, double r, double a, double y) {
+        return p.add(Math.cos(a) * r, y, Math.sin(a) * r);
     }
 
     private void shape(Vec3 p, double r, double y, int sides, double rot, double w, int c) {
@@ -85,91 +118,141 @@ public class Effect extends Module {
                     around(p, r, rot + Math.PI * 2 * (i + 1) / sides, y), w, c);
         }
     }
+        // 0 круги, 1 волна, 2 молнии, 3 квадраты, 4 звезда, 5 спираль, 6 лучи
+    private void burst(int kind, Vec3 o, double t, long now) {
+        double ease = 1 - Math.pow(1 - t, 3);
+        double r = ease * size;
+        int c = fade(1 - t);
+        switch (kind) {
+            case 0 -> {
+                shape(o, 1.6 * r, 0, 40, 0, 0.03, c);
+                shape(o, 0.8 * r, 0, 32, 0, 0.02, c);
+            }
+            case 1 -> {
+                for (int k = 0; k < 4; k++) {
+                    double e = ease - k * 0.18;
+                    if (e > 0) shape(o, 2.2 * e * size, Math.sin(e * Math.PI) * 0.35, 40, 0, 0.025, c);
+                }
+            }
+            case 2 -> {
+                for (int i = 0; i < 5; i++) {
+                    double a = Math.PI * 2 * i / 5;
+                    Vec3 last = around(o, 1.2 * size, a, 2.6);
+                    for (int s = 1; s <= 7; s++) {
+                        double j = Math.sin(s * 91.7 + i * 13.3 + now / 60) * 0.22;
+                        Vec3 next = around(o, 1.2 * size + j, a + j, 2.6 - s * 2.6 / 7);
+                        line(last, next, 0.02, c);
+                        last = next;
+                    }
+                }
+            }
+            case 3 -> {
+                shape(o, 1.5 * r, 0, 4, t * 4, 0.03, c);
+                shape(o, 0.9 * r, 0, 4, -t * 4, 0.025, c);
+            }
+            case 4 -> {
+                for (int i = 0; i < 5; i++) {
+                    double a = t * 3 + Math.PI * 2 * i / 5;
+                    line(around(o, 1.5 * r, a, 0), around(o, 1.5 * r, a + Math.PI * 4 / 5, 0), 0.025, c);
+                }
+            }
+            case 5 -> {
+                for (int k = 0; k < 2; k++) {
+                    for (int i = 0; i < 30 * ease; i++) {
+                        double a = t * 6 + k * Math.PI + i * 0.3;
+                        line(around(o, 0.8 * size, a, i * 0.07), around(o, 0.8 * size, a + 0.3, (i + 1) * 0.07), 0.025, c);
+                    }
+                }
+            }
+            default -> {
+                for (int i = 0; i < 12; i++) {
+                    double a = Math.PI * 2 * i / 12;
+                    line(around(o, 2 * r, a, 0), around(o, (2 * ease + 0.7 * (1 - t)) * size, a, 0.1), 0.03, c);
+                }
+            }
+        }
+    }
 
     public void draw(Minecraft mc, PoseStack.Pose pose, VertexConsumer buf, float pt) {
         this.pose = pose;
         this.buf = buf;
+        boolean first = mc.options.getCameraType().isFirstPerson();
+        if (!visible(mc)) return;
+        if ((type == Type.HEAD || type == Type.WINGS) && first && view != 1) return;
+
         long now = System.currentTimeMillis();
         double time = (now % 1000000) / 1000.0;
         Vec3 p = mc.player.getPosition(pt);
         double h = mc.player.getBbHeight();
 
-        if (type == Type.TRAIL) {
-            for (int i = 1; i < bursts.size(); i++) {
-                Vec3 a = bursts.get(i - 1).pos;
-                Vec3 b = i == bursts.size() - 1 ? p : bursts.get(i).pos;
-                int c = fade((double) i / bursts.size() * 0.7);
-                quad(a.add(0, 0.1, 0), b.add(0, 0.1, 0), b.add(0, 0.1 + 0.9 * size, 0), a.add(0, 0.1 + 0.9 * size, 0), c);
+        switch (type) {
+            case JUMP -> {
+                for (Burst b : bursts) {
+                    double t = (now - b.time) / 1200.0;
+                    // при приземлении - только маленький круг
+                    if (t <= 1) burst(b.landing ? 0 : style % 7, b.pos.add(0, 0.05, 0), t, now);
+                }
             }
-            return;
-        }
-        if (type == Type.BLOCK) {
-            if (mc.hitResult instanceof BlockHitResult hit && hit.getType() != HitResult.Type.MISS) box(hit.getBlockPos());
-            return;
-        }
-
-        for (Burst burst : bursts) {
-            double t = (now - burst.time) / 1200.0;
-            if (t > 1) continue;
-            double ease = 1 - Math.pow(1 - t, 3);
-            Vec3 o = burst.pos.add(0, 0.05, 0);
-            int c = fade(1 - t);
-            switch (type) {
-                case CIRCLE -> {
-                    shape(o, 1.6 * ease * size, 0, 40, 0, 0.03, c);
-                    shape(o, 0.8 * ease * size, 0, 32, 0, 0.02, c);
+            case KILL -> {
+                int[] kinds = {2, 0, 5, 6};
+                for (Burst b : bursts) {
+                    double t = (now - b.time) / 1200.0;
+                    if (t <= 1) burst(kinds[style % 4], b.pos.add(0, 0.05, 0), t, now);
                 }
-                case WAVE -> {
-                    for (int k = 0; k < 4; k++) {
-                        double e = ease - k * 0.18;
-                        if (e > 0) shape(o, 2.2 * e * size, Math.sin(e * Math.PI) * 0.35, 40, 0, 0.025, c);
-                    }
-                }
-                case SQUARE -> {
-                    shape(o, 1.5 * ease * size, 0, 4, t * 4, 0.03, c);
-                    shape(o, 0.9 * ease * size, 0, 4, -t * 4, 0.025, c);
-                }
-                case STAR -> {
-                    for (int i = 0; i < 5; i++) {
-                        double a = t * 3 + Math.PI * 2 * i / 5;
-                        line(around(o, 1.5 * ease * size, a, 0),
-                                around(o, 1.5 * ease * size, a + Math.PI * 4 / 5, 0), 0.025, c);
-                    }
-                }
-                case SPIRAL -> {
-                    for (int k = 0; k < 2; k++) {
-                        for (int i = 0; i < 30 * ease; i++) {
-                            double a = t * 6 + k * Math.PI + i * 0.3;
-                            line(around(o, 0.8 * size, a, i * 0.07),
-                                    around(o, 0.8 * size, a + 0.3, (i + 1) * 0.07), 0.025, c);
+            }
+            case TRAIL -> trail(p, time);
+            case AURA -> {
+                if (style % 2 == 0) {
+                    for (int i = 0; i < 3; i++) {
+                        for (int s = 0; s < 8; s++) {
+                            double a = time * 3 + Math.PI * 2 * i / 3 - s * 0.13;
+                            line(around(p, 0.9, a, 1 + Math.sin(a * 2) * 0.3),
+                                    around(p, 0.9, a - 0.13, 1 + Math.sin((a - 0.13) * 2) * 0.3), 0.04, fade(1 - s / 8.0));
                         }
                     }
-                }
-                case THUNDER -> {
-                    for (int i = 0; i < 5; i++) {
-                        double a = Math.PI * 2 * i / 5;
-                        Vec3 last = around(o, 1.2 * size, a, 2.6);
-                        for (int s = 1; s <= 7; s++) {
-                            double j = Math.sin(s * 91.7 + i * 13.3 + now / 60) * 0.22;
-                            Vec3 next = around(o, 1.2 * size + j, a + j, 2.6 - s * 2.6 / 7);
-                            line(last, next, 0.02, c);
-                            last = next;
-                        }
+                } else {
+                    for (int i = 0; i < 2; i++) {
+                        shape(p, 0.7 * size, (Math.sin(time * 2 + i * Math.PI) + 1) * h / 2, 36, 0, 0.02, fade(0.8));
                     }
                 }
-                case LANDING -> {
-                    for (int i = 0; i < 12; i++) {
-                        double a = Math.PI * 2 * i / 12;
-                        line(around(o, 2 * ease * size, a, 0),
-                                around(o, (2 * ease + 0.7 * (1 - t)) * size, a, 0.1), 0.03, c);
+            }
+            case HEAD -> head(p, h, time);
+            case WINGS -> wings(mc, p, pt);
+            case BLOCK -> {
+                if (mc.hitResult instanceof BlockHitResult hit && hit.getType() != HitResult.Type.MISS) box(hit.getBlockPos());
+            }
+            default -> {}
+        }
+    }
+
+    private void trail(Vec3 p, double time) {
+        for (int i = 1; i < bursts.size(); i++) {
+            Vec3 a = bursts.get(i - 1).pos;
+            Vec3 b = i == bursts.size() - 1 ? p : bursts.get(i).pos;
+            int c = fade((double) i / bursts.size() * 0.8);
+            switch (style % 4) {
+                case 0 -> quad(a.add(0, 0.1, 0), b.add(0, 0.1, 0), b.add(0, 0.1 + 0.9 * size, 0), a.add(0, 0.1 + 0.9 * size, 0), c);
+                case 1 -> {
+                    line(a.add(0, 0.3, 0), b.add(0, 0.3, 0), 0.03, c);
+                    line(a.add(0, 1.3, 0), b.add(0, 1.3, 0), 0.03, c);
+                }
+                case 2 -> {
+                    if (i % 3 == 0 && a.distanceToSqr(b) > 0.001) shape(b, 0.4 * size, 0.1, 20, 0, 0.015, c);
+                }
+                default -> {
+                    double ph = i * 0.6 + time * 4;
+                    for (int s = 0; s < 2; s++) {
+                        double k = ph + s * Math.PI;
+                        line(around(a, 0.4 * size, k - 0.6, 0.9 + Math.sin(k - 0.6) * 0.4),
+                                around(b, 0.4 * size, k, 0.9 + Math.sin(k) * 0.4), 0.025, c);
                     }
                 }
-                default -> {}
             }
         }
+    }
 
-        boolean hidden = mc.options.getCameraType().isFirstPerson();
-        if (type == Type.HAT && !hidden) {
+    private void head(Vec3 p, double h, double time) {
+        if (style % 3 == 0) {
             Vec3 top = p.add(0, h + 0.35, 0);
             for (int i = 0; i < 32; i++) {
                 Vec3 a = around(p, 0.6 * size, Math.PI * 2 * i / 32, h + 0.05);
@@ -177,55 +260,16 @@ public class Effect extends Module {
                 quad(a, b, top, top, fade(0.55));
                 line(a, b, 0.012, fade(1));
             }
-        }
-        if (type == Type.HALO && !hidden) {
+        } else if (style % 3 == 1) {
             shape(p, 0.35 * size, h + 0.3 + Math.sin(time * 2) * 0.05, 32, 0, 0.025, fade(1));
-        }
-        if (type == Type.ORBIT) {
-            for (int i = 0; i < 3; i++) {
-                for (int s = 0; s < 8; s++) {
-                    double a = time * 3 + Math.PI * 2 * i / 3 - s * 0.13;
-                    line(around(p, 0.9, a, 1 + Math.sin(a * 2) * 0.3),
-                            around(p, 0.9, a - 0.13, 1 + Math.sin((a - 0.13) * 2) * 0.3), 0.04, fade(1 - s / 8.0));
-                }
-            }
-        }
-        if (type == Type.RINGS) {
-            for (int i = 0; i < 2; i++) {
-                double y = (Math.sin(time * 2 + i * Math.PI) + 1) * h / 2;
-                shape(p, 0.7 * size, y, 36, 0, 0.02, fade(0.8));
-            }
-        }
-        if (type == Type.WINGS && !hidden) {
-            double yaw = Math.toRadians(mc.player.getPreciseBodyRotation(pt));
-            Vec3 back = new Vec3(Math.sin(yaw), 0, -Math.cos(yaw));
-            Vec3 right = new Vec3(-Math.cos(yaw), 0, -Math.sin(yaw));
-            Vec3 root = p.add(back.scale(0.2)).add(0, 1.25, 0);
-            double flap = 0.3 + Math.sin(time * 4) * 0.25;
-            for (int s = -1; s <= 1; s += 2) {
-                Vec3 out = right.scale(s).add(back.scale(flap)).normalize().scale(size);
-                Vec3 top = root.add(out.scale(0.8)).add(0, 0.6, 0);
-                Vec3 tip = root.add(out.scale(1.5)).add(0, 0.15, 0);
-                Vec3 low = root.add(out.scale(0.7)).add(0, -0.55, 0);
-                quad(root, top, tip, low, fade(0.4));
-                line(root, top, 0.02, fade(1));
-                line(top, tip, 0.02, fade(1));
-                line(tip, low, 0.02, fade(1));
-                line(low, root, 0.02, fade(1));
+        } else {
+            double y = h + 0.1;
+            shape(p, 0.3 * size, y, 16, 0, 0.025, fade(1));
+            for (int i = 0; i < 8; i++) {
+                double a = Math.PI * 2 * i / 8;
+                Vec3 tip = around(p, 0.33 * size, a, y + 0.25 * size);
+                line(around(p, 0.3 * size, a - 0.3, y), tip, 0.015, fade(1));
+                line(tip, around(p, 0.3 * size, a + 0.3, y), 0.015, fade(1));
             }
         }
     }
-
-    private void box(BlockPos b) {
-        Vec3 o = new Vec3(b.getX() - 0.003, b.getY() - 0.003, b.getZ() - 0.003);
-        double s = 1.006;
-        int c = fade(1);
-        for (int i = 0; i < 2; i++) {
-            for (int j = 0; j < 2; j++) {
-                line(o.add(0, i * s, j * s), o.add(s, i * s, j * s), 0.008, c);
-                line(o.add(i * s, 0, j * s), o.add(i * s, s, j * s), 0.008, c);
-                line(o.add(i * s, j * s, 0), o.add(i * s, j * s, s), 0.008, c);
-            }
-        }
-    }
-}
