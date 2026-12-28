@@ -1,7 +1,6 @@
 package com.myclient;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
 
 public class FpsModule extends Module {
     public FpsModule() {
@@ -9,7 +8,7 @@ public class FpsModule extends Module {
     }
 
     @Override
-    public void onHud(Minecraft mc, GuiGraphics g) {
-        g.drawString(mc.font, "FPS: " + mc.getFps(), 5, 5, Config.accent, true);
+    public String text(Minecraft mc) {
+        return "FPS: " + mc.getFps();
     }
 }
