@@ -8,17 +8,20 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 
 public class Client implements ClientModInitializer {
-    private static final Module CROSSHAIR = new Modules.Crosshair();
+    private static final Module CROSSHAIR = new Crosshair();
 
     public static final List<Module> MODULES = List.of(
             new FpsModule(),
@@ -26,23 +29,19 @@ public class Client implements ClientModInitializer {
             new Modules.Clock(),
             new Modules.Sprint(),
             CROSSHAIR,
-            new Effect("Jump Circle", "Круги", Effect.Type.CIRCLE),
-            new Effect("Wave", "Волна", Effect.Type.WAVE),
-            new Effect("Thunder", "Молнии", Effect.Type.THUNDER),
-            new Effect("Square", "Квадраты", Effect.Type.SQUARE),
-            new Effect("Star", "Звезда", Effect.Type.STAR),
-            new Effect("Spiral", "Спираль", Effect.Type.SPIRAL),
-            new Effect("Landing", "Приземление", Effect.Type.LANDING),
+            new Effect("Jump Circle", "Эффекты прыжка", Effect.Type.JUMP),
             new Effect("Trail", "След", Effect.Type.TRAIL),
-            new Effect("China Hat", "Шляпа", Effect.Type.HAT),
-            new Effect("Halo", "Нимб", Effect.Type.HALO),
-            new Effect("Orbit", "Орбита", Effect.Type.ORBIT),
-            new Effect("Rings", "Кольца", Effect.Type.RINGS),
+            new Effect("Aura", "Вокруг тебя", Effect.Type.AURA),
+            new Effect("Head", "На голове", Effect.Type.HEAD),
             new Effect("Wings", "Крылья", Effect.Type.WINGS),
+            new Effect("Kill Effect", "Эффект убийства", Effect.Type.KILL),
+            new Effect("Kill Sound", "Звук убийства", Effect.Type.SOUND),
             new Effect("Block Glow", "Обводка блока", Effect.Type.BLOCK)
     );
 
     private final boolean[] macroHeld = new boolean[3];
+    private LivingEntity target;
+    private long hitTime;
 
     @Override
     public void onInitializeClient() {
@@ -52,9 +51,29 @@ public class Client implements ClientModInitializer {
                 "key.myclient.menu", InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_RIGHT_SHIFT, KeyMapping.Category.MISC));
 
+        // запоминаем, кого ударили
+        AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
+            if (level.isClientSide() && entity instanceof LivingEntity living) {
+                target = living;
+                hitTime = System.currentTimeMillis();
+            }
+            return InteractionResult.PASS;
+        });
+
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (menuKey.consumeClick()) mc.setScreen(new Menu());
             if (mc.player == null || mc.level == null) return;
+
+            if (target != null) {
+                if (target.isDeadOrDying()) {
+                    for (Module m : MODULES) {
+                        if (m.enabled && m instanceof Effect e) e.kill(mc, target.position());
+                    }
+                    target = null;
+                } else if (System.currentTimeMillis() - hitTime > 5000) {
+                    target = null;
+                }
+            }
 
             for (Module m : MODULES) {
                 boolean down = pressed(mc, m.key);
@@ -85,7 +104,8 @@ public class Client implements ClientModInitializer {
         });
 
         HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, vanilla -> (g, delta) -> {
-            if (!CROSSHAIR.enabled) vanilla.render(g, delta);
+            Minecraft mc = Minecraft.getInstance();
+            if (!CROSSHAIR.enabled || !CROSSHAIR.visible(mc)) vanilla.render(g, delta);
         });
 
         HudElementRegistry.addLast(
