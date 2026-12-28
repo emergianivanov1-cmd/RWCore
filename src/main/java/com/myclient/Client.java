@@ -15,19 +15,39 @@ import java.util.List;
 public class Client implements ClientModInitializer {
     // новые функции добавляй сюда
     public static final List<Module> MODULES = List.of(
-            new FpsModule()
+            new FpsModule(),
+            new Modules.Coords(),
+            new Modules.Clock(),
+            new Modules.Dot(),
+            new Modules.Sprint()
     );
+
+    private final boolean[] macroHeld = new boolean[3];
 
     @Override
     public void onInitializeClient() {
-        KeyMapping key = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+        Config.load(1);
+
+        KeyMapping menuKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.myclient.menu", InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_RIGHT_SHIFT, KeyMapping.Category.MISC));
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
-            while (key.consumeClick()) mc.setScreen(new Menu());
+            while (menuKey.consumeClick()) mc.setScreen(new Menu());
             if (mc.player == null) return;
-            for (Module m : MODULES) if (m.enabled) m.onTick(mc);
+
+            for (Module m : MODULES) {
+                boolean down = pressed(mc, m.key);
+                if (down && !m.held) m.toggle();
+                m.held = down;
+                if (m.enabled) m.onTick(mc);
+            }
+
+            for (int i = 0; i < 3; i++) {
+                boolean down = pressed(mc, Config.macroKey[i]);
+                if (down && !macroHeld[i]) send(mc, Config.macroText[i]);
+                macroHeld[i] = down;
+            }
         });
 
         HudElementRegistry.addLast(
@@ -36,5 +56,15 @@ public class Client implements ClientModInitializer {
                     Minecraft mc = Minecraft.getInstance();
                     for (Module m : MODULES) if (m.enabled) m.onHud(mc, g);
                 });
+    }
+
+    private static boolean pressed(Minecraft mc, int key) {
+        return key >= 0 && mc.screen == null && InputConstants.isKeyDown(mc.getWindow(), key);
+    }
+
+    private static void send(Minecraft mc, String text) {
+        if (text.isBlank() || mc.player == null) return;
+        if (text.startsWith("/")) mc.player.connection.sendCommand(text.substring(1));
+        else mc.player.connection.sendChat(text);
     }
 }
