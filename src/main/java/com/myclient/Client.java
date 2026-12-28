@@ -1,14 +1,18 @@
 package com.myclient;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
@@ -16,15 +20,26 @@ import java.util.List;
 public class Client implements ClientModInitializer {
     private static final Module CROSSHAIR = new Modules.Crosshair();
 
-    // новые функции добавляй в конец
     public static final List<Module> MODULES = List.of(
             new FpsModule(),
             new Modules.Coords(),
             new Modules.Clock(),
+            new Modules.Sprint(),
             CROSSHAIR,
-            new Modules.Trail(),
-            new Modules.JumpCircle(),
-            new Modules.Sprint()
+            new Effect("Jump Circle", "Круги", Effect.Type.CIRCLE),
+            new Effect("Wave", "Волна", Effect.Type.WAVE),
+            new Effect("Thunder", "Молнии", Effect.Type.THUNDER),
+            new Effect("Square", "Квадраты", Effect.Type.SQUARE),
+            new Effect("Star", "Звезда", Effect.Type.STAR),
+            new Effect("Spiral", "Спираль", Effect.Type.SPIRAL),
+            new Effect("Landing", "Приземление", Effect.Type.LANDING),
+            new Effect("Trail", "След", Effect.Type.TRAIL),
+            new Effect("China Hat", "Шляпа", Effect.Type.HAT),
+            new Effect("Halo", "Нимб", Effect.Type.HALO),
+            new Effect("Orbit", "Орбита", Effect.Type.ORBIT),
+            new Effect("Rings", "Кольца", Effect.Type.RINGS),
+            new Effect("Wings", "Крылья", Effect.Type.WINGS),
+            new Effect("Block Glow", "Обводка блока", Effect.Type.BLOCK)
     );
 
     private final boolean[] macroHeld = new boolean[3];
@@ -55,7 +70,20 @@ public class Client implements ClientModInitializer {
             }
         });
 
-        // прячем обычный прицел, пока включён свой
+        WorldRenderEvents.BEFORE_TRANSLUCENT.register(context -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player == null) return;
+            Vec3 cam = context.worldState().cameraRenderState.pos;
+            float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+            context.matrices().pushPose();
+            context.matrices().translate(-cam.x, -cam.y, -cam.z);
+            VertexConsumer buf = context.consumers().getBuffer(RenderTypes.debugQuads());
+            for (Module m : MODULES) {
+                if (m.enabled && m instanceof Effect e) e.draw(mc, context.matrices().last(), buf, pt);
+            }
+            context.matrices().popPose();
+        });
+
         HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, vanilla -> (g, delta) -> {
             if (!CROSSHAIR.enabled) vanilla.render(g, delta);
         });
