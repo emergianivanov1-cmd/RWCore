@@ -15,6 +15,9 @@ public abstract class Module {
     public int y = 5;
     public float size = 1f;
     public int color = 0; // 0 = цвет клиента
+    public String[] styles = {};
+    public int style = 0;
+    public int view = 0; // 0 = оба, 1 = от 1 лица, 2 = от 3 лица
 
     protected Module(String name, String desc, Category category) {
         this.name = name;
@@ -24,6 +27,11 @@ public abstract class Module {
 
     public int rgb() {
         return color == 0 ? Config.accent : color;
+    }
+
+    public boolean visible(Minecraft mc) {
+        boolean first = mc.options.getCameraType().isFirstPerson();
+        return view == 0 || (view == 1) == first;
     }
 
     public void toggle() {
