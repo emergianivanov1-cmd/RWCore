@@ -2,8 +2,11 @@ package com.myclient;
 
 public enum Category {
     HUD("HUD"),
-    VISUAL("Визуал"),
-    OTHER("Прочее");
+    VISUAL("Visuals"),
+    MISC("Misc"),
+    MOVEMENT("Movement"),
+    MACROS("Macros"),
+    CFG("CFG");
 
     public final String title;
 
