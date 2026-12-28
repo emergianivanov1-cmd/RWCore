@@ -11,10 +11,19 @@ public abstract class Module {
     public boolean held;
     public int key = -1;
 
+    public int x = 5;
+    public int y = 5;
+    public float size = 1f;
+    public int color = 0; // 0 = цвет клиента
+
     protected Module(String name, String desc, Category category) {
         this.name = name;
         this.desc = desc;
         this.category = category;
+    }
+
+    public int rgb() {
+        return color == 0 ? Config.accent : color;
     }
 
     public void toggle() {
@@ -22,9 +31,21 @@ public abstract class Module {
         if (!enabled) onDisable(Minecraft.getInstance());
     }
 
+    public String text(Minecraft mc) {
+        return null;
+    }
+
     public void onTick(Minecraft mc) {}
 
     public void onDisable(Minecraft mc) {}
 
-    public void onHud(Minecraft mc, GuiGraphics g) {}
+    public void onHud(Minecraft mc, GuiGraphics g) {
+        String s = text(mc);
+        if (s == null) return;
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(size, size);
+        g.drawString(mc.font, s, 0, 0, rgb(), true);
+        g.pose().popMatrix();
+    }
 }
