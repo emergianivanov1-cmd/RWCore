@@ -1,44 +1,193 @@
 package com.myclient;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.IntConsumer;
+
 public class Menu extends Screen {
+    private static final int W = 420, H = 236;
+    private static final int BG = 0xF00E0A1A, PANEL = 0xFF171127, GRAY = 0xFF9A90B8, WHITE = 0xFFFFFFFF;
+    private static final int[] COLORS = {
+            0xFF7B2FF7, 0xFFFFFFFF, 0xFFD63AC8, 0xFF4A4AF0, 0xFF3DB8F5,
+            0xFF3CE0C8, 0xFF9BE64A, 0xFFF5CF30, 0xFFE8813A, 0xFFE0204C};
+
+    private record Hit(int x, int y, int w, int h, Runnable action) {}
+
+    private final List<Hit> hits = new ArrayList<>();
+    private Category tab = Category.HUD;
+    private IntConsumer binding;
+    private int typing = -1;
+    private float scale = 1;
+
     public Menu() {
         super(Component.literal("RWCore client"));
     }
 
-    private int columnX(Category c) {
-        return width / 2 - 154 + c.ordinal() * 104;
+    private void box(GuiGraphics g, int x, int y, int w, int h, int color) {
+        g.fill(x + 2, y, x + w - 2, y + h, color);
+        g.fill(x, y + 2, x + 2, y + h - 2, color);
+        g.fill(x + w - 2, y + 2, x + w, y + h - 2, color);
     }
 
-    @Override
-    protected void init() {
-        for (Category c : Category.values()) {
-            int y = 50;
-            for (Module m : Client.MODULES) {
-                if (m.category != c) continue;
-                addRenderableWidget(Button.builder(label(m), b -> {
-                    m.enabled = !m.enabled;
-                    b.setMessage(label(m));
-                }).bounds(columnX(c), y, 100, 20).build());
-                y += 22;
-            }
-        }
+    private void text(GuiGraphics g, String s, int x, int y, int color) {
+        g.drawString(font, s, x, y, color, false);
+    }
+
+    private void button(GuiGraphics g, String s, int x, int y, int w, int color, Runnable action) {
+        box(g, x, y, w, 16, color);
+        g.drawCenteredString(font, s, x + w / 2, y + 4, WHITE);
+        hits.add(new Hit(x, y, w, 16, action));
+    }
+
+    private String keyName(int key) {
+        if (key < 0) return "-";
+        String s = InputConstants.Type.KEYSYM.getOrCreate(key).getDisplayName().getString();
+        return font.plainSubstrByWidth(s, 30);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        super.render(g, mouseX, mouseY, delta);
-        g.drawCenteredString(font, title, width / 2, 15, 0xFFFFFFFF);
+        hits.clear();
+        scale = Math.min(width / 430f, height / 240f);
+        g.pose().pushMatrix();
+        g.pose().translate((width - W * scale) / 2f, (height - H * scale) / 2f);
+        g.pose().scale(scale, scale);
+
+        int accent = Config.accent;
+        box(g, -1, -1, W + 2, H + 2, accent);
+        box(g, 0, 0, W, H, BG);
+
+        text(g, "RW", 14, 10, WHITE);
+        text(g, "Core", 14 + font.width("RW"), 10, accent);
+        text(g, "Custom Minecraft Client", 14, 23, GRAY);
+        button(g, "X", 396, 8, 16, PANEL, this::onClose);
+
+        int y = 40;
         for (Category c : Category.values()) {
-            g.drawCenteredString(font, c.title, columnX(c) + 50, 36, 0xFFFFFFFF);
+            box(g, 8, y, 96, 20, c == tab ? accent : PANEL);
+            text(g, c.title, 20, y + 6, WHITE);
+            hits.add(new Hit(8, y, 96, 20, () -> {
+                tab = c;
+                binding = null;
+                typing = -1;
+            }));
+            y += 24;
+        }
+
+        box(g, 112, 40, 300, 148, PANEL);
+        text(g, tab.title, 120, 46, WHITE);
+        if (tab == Category.MACROS) drawMacros(g);
+        else if (tab == Category.CFG) drawConfigs(g);
+        else drawModules(g);
+
+        text(g, "Colors", 14, 196, GRAY);
+        int x = 14;
+        for (int color : COLORS) {
+            if (color == accent) box(g, x - 2, 208, 14, 14, GRAY);
+            box(g, x, 210, 10, 10, color);
+            hits.add(new Hit(x, 208, 14, 14, () -> Config.accent = color));
+            x += 16;
+        }
+        text(g, "CFG " + Config.slot, 225, 211, GRAY);
+        button(g, "Reset", 268, 207, 70, PANEL, Config::reset);
+        button(g, "Save", 344, 207, 68, accent, Config::save);
+
+        g.pose().popMatrix();
+    }
+        private void drawModules(GuiGraphics g) {
+        int y = 58;
+        for (Module m : Client.MODULES) {
+            if (m.category != tab) continue;
+            box(g, 118, y, 288, 28, BG);
+            text(g, m.name, 126, y + 5, WHITE);
+            text(g, m.desc, 126, y + 17, GRAY);
+
+            box(g, 330, y + 8, 26, 12, m.enabled ? Config.accent : 0xFF2E2745);
+            box(g, m.enabled ? 345 : 331, y + 9, 10, 10, WHITE);
+            hits.add(new Hit(330, y + 6, 26, 16, m::toggle));
+
+            button(g, keyName(m.key), 366, y + 6, 34, PANEL, () -> binding = k -> m.key = k);
+            y += 32;
         }
     }
 
-    private static Component label(Module m) {
-        return Component.literal(m.name + (m.enabled ? ": ВКЛ" : ": ВЫКЛ"));
+    private void drawMacros(GuiGraphics g) {
+        text(g, "Нажми на поле и введи текст или /команду", 120, 60, GRAY);
+        for (int i = 0; i < 3; i++) {
+            int n = i;
+            int y = 76 + i * 26;
+            box(g, 118, y, 242, 18, typing == i ? 0xFF2E2745 : BG);
+            String s = font.plainSubstrByWidth(Config.macroText[i], 225);
+            text(g, typing == i ? s + "_" : s, 124, y + 5, WHITE);
+            hits.add(new Hit(118, y, 242, 18, () -> typing = n));
+            button(g, keyName(Config.macroKey[i]), 366, y + 1, 34, BG, () -> binding = k -> Config.macroKey[n] = k);
+        }
+    }
+
+    private void drawConfigs(GuiGraphics g) {
+        for (int i = 1; i <= 3; i++) {
+            int n = i;
+            int y = 36 + i * 26;
+            box(g, 118, y, 288, 20, BG);
+            text(g, "Config " + i, 126, y + 6, Config.slot == i ? Config.accent : WHITE);
+            button(g, "Load", 310, y + 2, 42, PANEL, () -> Config.load(n));
+            button(g, "Save", 358, y + 2, 42, Config.accent, () -> {
+                Config.slot = n;
+                Config.save();
+            });
+        }
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mx = (event.x() - (width - W * scale) / 2f) / scale;
+        double my = (event.y() - (height - H * scale) / 2f) / scale;
+        typing = -1;
+        binding = null;
+        for (Hit h : hits) {
+            if (mx >= h.x && mx < h.x + h.w && my >= h.y && my < h.y + h.h) {
+                h.action.run();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
+        if (binding != null) {
+            // Esc убирает бинд, правый Shift занят меню
+            binding.accept(key == 256 || key == 344 ? -1 : key);
+            binding = null;
+            return true;
+        }
+        if (typing >= 0) {
+            String s = Config.macroText[typing];
+            if (key == 259 && !s.isEmpty()) Config.macroText[typing] = s.substring(0, s.length() - 1);
+            if (key == 256 || key == 257) typing = -1;
+            return true;
+        }
+        return super.keyPressed(event);
+    }
+
+    @Override
+    public boolean charTyped(CharacterEvent event) {
+        if (typing < 0) return false;
+        if (Config.macroText[typing].length() < 200) Config.macroText[typing] += event.codepointAsString();
+        return true;
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
     }
 }
