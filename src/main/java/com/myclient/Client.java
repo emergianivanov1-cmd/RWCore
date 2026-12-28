@@ -35,6 +35,7 @@ public class Client implements ClientModInitializer {
                 new Modules.Coords(),
                 new Modules.Clock(),
                 new Modules.Sprint(),
+                new ShiftTap(),
                 CROSSHAIR,
                 new Effect("Jump Circle", "Эффекты прыжка", Effect.Type.JUMP),
                 new Effect("Trail", "След", Effect.Type.TRAIL),
@@ -45,6 +46,7 @@ public class Client implements ClientModInitializer {
                 new Effect("Kill Sound", "Звук убийства", Effect.Type.SOUND),
                 new Effect("Block Glow", "Обводка блока", Effect.Type.BLOCK)));
         list.addAll(Extra.all());
+        list.addAll(Pack.all());
         for (int i = 0; i < list.size(); i++) list.get(i).y = 5 + (i % 20) * 12;
         return list;
     }
@@ -103,7 +105,9 @@ public class Client implements ClientModInitializer {
             context.matrices().translate(-cam.x, -cam.y, -cam.z);
             VertexConsumer buf = context.consumers().getBuffer(RenderTypes.debugQuads());
             for (Module m : MODULES) {
-                if (m.enabled && m instanceof Effect e) e.draw(mc, context.matrices().last(), buf, pt);
+                if (!m.enabled) continue;
+                if (m instanceof Effect e) e.draw(mc, context.matrices().last(), buf, pt);
+                if (m instanceof Pack p) p.draw(mc, context.matrices().last(), buf, pt);
             }
             context.matrices().popPose();
         });
