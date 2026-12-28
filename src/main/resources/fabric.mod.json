@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "myclient",
+  "version": "${version}",
+  "name": "RWCore",
+  "environment": "client",
+  "entrypoints": { "client": ["com.myclient.Client"] },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "1.21.11",
+    "fabric-api": "*"
+  }
+}
