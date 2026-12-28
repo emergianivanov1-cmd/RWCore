@@ -18,6 +18,7 @@ public class Menu extends Screen {
     private static final int[] COLORS = {
             0xFF7B2FF7, 0xFFFFFFFF, 0xFFD63AC8, 0xFF4A4AF0, 0xFF3DB8F5,
             0xFF3CE0C8, 0xFF9BE64A, 0xFFF5CF30, 0xFFE8813A, 0xFFE0204C};
+    private static final String[] VIEWS = {"1 и 3 лицо", "1 лицо", "3 лицо"};
 
     private record Hit(int x, int y, int w, int h, Runnable action, Runnable right) {}
 
@@ -134,6 +135,13 @@ public class Menu extends Screen {
         button(g, "+", 224, 118, 20, BG, () -> m.size = Math.min(3f, m.size + 0.25f));
         text(g, "Бинд", 120, 144, GRAY);
         button(g, keyName(m.key), 200, 140, 44, BG, () -> binding = k -> m.key = k);
+        if (m.styles.length > 0) {
+            button(g, "< " + m.styles[m.style % m.styles.length] + " >", 260, 118, 140, BG,
+                    () -> m.style = (m.style + 1) % m.styles.length);
+        }
+        if (m.category == Category.VISUAL) {
+            button(g, VIEWS[m.view % 3], 260, 140, 140, BG, () -> m.view = (m.view + 1) % 3);
+        }
         button(g, "Назад", 120, 164, 60, BG, () -> selected = null);
     }
 
