@@ -47,6 +47,7 @@ public class Client implements ClientModInitializer {
                 new Effect("Block Glow", "Обводка блока", Effect.Type.BLOCK)));
         list.addAll(Extra.all());
         list.addAll(Pack.all());
+        list.addAll(Deco.all());
         for (int i = 0; i < list.size(); i++) list.get(i).y = 5 + (i % 20) * 12;
         return list;
     }
@@ -108,6 +109,7 @@ public class Client implements ClientModInitializer {
                 if (!m.enabled) continue;
                 if (m instanceof Effect e) e.draw(mc, context.matrices().last(), buf, pt);
                 if (m instanceof Pack p) p.draw(mc, context.matrices().last(), buf, pt);
+                if (m instanceof Deco d) d.draw(mc, context.matrices().last(), buf, pt);
             }
             context.matrices().popPose();
         });
