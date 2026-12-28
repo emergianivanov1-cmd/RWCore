@@ -5,6 +5,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
@@ -13,12 +14,16 @@ import org.lwjgl.glfw.GLFW;
 import java.util.List;
 
 public class Client implements ClientModInitializer {
-    // новые функции добавляй сюда
+    private static final Module CROSSHAIR = new Modules.Crosshair();
+
+    // новые функции добавляй в конец
     public static final List<Module> MODULES = List.of(
             new FpsModule(),
             new Modules.Coords(),
             new Modules.Clock(),
-            new Modules.Dot(),
+            CROSSHAIR,
+            new Modules.Trail(),
+            new Modules.JumpCircle(),
             new Modules.Sprint()
     );
 
@@ -34,7 +39,7 @@ public class Client implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (menuKey.consumeClick()) mc.setScreen(new Menu());
-            if (mc.player == null) return;
+            if (mc.player == null || mc.level == null) return;
 
             for (Module m : MODULES) {
                 boolean down = pressed(mc, m.key);
@@ -48,6 +53,11 @@ public class Client implements ClientModInitializer {
                 if (down && !macroHeld[i]) send(mc, Config.macroText[i]);
                 macroHeld[i] = down;
             }
+        });
+
+        // прячем обычный прицел, пока включён свой
+        HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, vanilla -> (g, delta) -> {
+            if (!CROSSHAIR.enabled) vanilla.render(g, delta);
         });
 
         HudElementRegistry.addLast(
