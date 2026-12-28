@@ -18,30 +18,36 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class Client implements ClientModInitializer {
     private static final Module CROSSHAIR = new Crosshair();
-
-    public static final List<Module> MODULES = List.of(
-            new FpsModule(),
-            new Modules.Coords(),
-            new Modules.Clock(),
-            new Modules.Sprint(),
-            CROSSHAIR,
-            new Effect("Jump Circle", "Эффекты прыжка", Effect.Type.JUMP),
-            new Effect("Trail", "След", Effect.Type.TRAIL),
-            new Effect("Aura", "Вокруг тебя", Effect.Type.AURA),
-            new Effect("Head", "На голове", Effect.Type.HEAD),
-            new Effect("Wings", "Крылья", Effect.Type.WINGS),
-            new Effect("Kill Effect", "Эффект убийства", Effect.Type.KILL),
-            new Effect("Kill Sound", "Звук убийства", Effect.Type.SOUND),
-            new Effect("Block Glow", "Обводка блока", Effect.Type.BLOCK)
-    );
+    public static final List<Module> MODULES = create();
 
     private final boolean[] macroHeld = new boolean[3];
     private LivingEntity target;
     private long hitTime;
+
+    private static List<Module> create() {
+        List<Module> list = new ArrayList<>(List.of(
+                new FpsModule(),
+                new Modules.Coords(),
+                new Modules.Clock(),
+                new Modules.Sprint(),
+                CROSSHAIR,
+                new Effect("Jump Circle", "Эффекты прыжка", Effect.Type.JUMP),
+                new Effect("Trail", "След", Effect.Type.TRAIL),
+                new Effect("Aura", "Вокруг тебя", Effect.Type.AURA),
+                new Effect("Head", "На голове", Effect.Type.HEAD),
+                new Effect("Wings", "Крылья", Effect.Type.WINGS),
+                new Effect("Kill Effect", "Эффект убийства", Effect.Type.KILL),
+                new Effect("Kill Sound", "Звук убийства", Effect.Type.SOUND),
+                new Effect("Block Glow", "Обводка блока", Effect.Type.BLOCK)));
+        list.addAll(Extra.all());
+        for (int i = 0; i < list.size(); i++) list.get(i).y = 5 + (i % 20) * 12;
+        return list;
+    }
 
     @Override
     public void onInitializeClient() {
@@ -51,7 +57,6 @@ public class Client implements ClientModInitializer {
                 "key.myclient.menu", InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_RIGHT_SHIFT, KeyMapping.Category.MISC));
 
-        // запоминаем, кого ударили
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
             if (level.isClientSide() && entity instanceof LivingEntity living) {
                 target = living;
