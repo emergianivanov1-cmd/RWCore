@@ -273,3 +273,59 @@ public class Effect extends Module {
             }
         }
     }
+    private void wings(Minecraft mc, Vec3 p, float pt) {
+        double yaw = Math.toRadians(mc.player.getPreciseBodyRotation(pt));
+        Vec3 back = new Vec3(Math.sin(yaw), 0, -Math.cos(yaw));
+        Vec3 right = new Vec3(-Math.cos(yaw), 0, -Math.sin(yaw));
+        Vec3 root = p.add(back.scale(0.18)).add(0, mc.player.isCrouching() ? 1.05 : 1.3, 0);
+        double flap = lastAngle + (angle - lastAngle) * pt;
+        int base = color == 0 ? 0xFFFFFF : color & 0xFFFFFF;
+
+        // три слоя перьев: длинные, средние, короткие
+        double[] length = {1.0, 0.65, 0.38};
+        double[] shade = {0.82, 0.91, 1.0};
+        for (int side = -1; side <= 1; side += 2) {
+            Vec3 out = right.scale(side * Math.cos(flap)).add(back.scale(Math.sin(flap)));
+            for (int layer = 0; layer < 3; layer++) {
+                for (int i = 0; i < 14; i++) {
+                    double s = i / 13.0;
+                    double u = 0.08 + 1.15 * s;
+                    double v = 0.42 * Math.sin(s * 2.2);
+                    double du = s * s;
+                    double dv = -(1 - 0.65 * s * s);
+                    double n = Math.sqrt(du * du + dv * dv);
+                    du /= n;
+                    dv /= n;
+                    double len = (0.4 + 0.45 * s) * length[layer];
+                    double depth = layer * 0.015 + i * 0.001;
+                    Vec3 a = point(root, out, back, u, v, depth);
+                    Vec3 end = point(root, out, back, u + du * len, v + dv * len, depth);
+                    Vec3 m1 = point(root, out, back, u + du * len * 0.75 - dv * 0.07, v + dv * len * 0.75 + du * 0.07, depth);
+                    Vec3 m2 = point(root, out, back, u + du * len * 0.75 + dv * 0.07, v + dv * len * 0.75 - du * 0.07, depth);
+                    double k = shade[layer] * (i % 2 == 0 ? 1 : 0.95);
+                    int r = (int) ((base >> 16 & 255) * k);
+                    int g = (int) ((base >> 8 & 255) * k);
+                    int bl = (int) ((base & 255) * k);
+                    quad(a, m1, end, m2, 0xFF000000 | r << 16 | g << 8 | bl);
+                }
+            }
+        }
+    }
+
+    private Vec3 point(Vec3 root, Vec3 out, Vec3 back, double u, double v, double depth) {
+        return root.add(out.scale(u * size)).add(0, v * size, 0).add(back.scale(depth));
+    }
+
+    private void box(BlockPos b) {
+        Vec3 o = new Vec3(b.getX() - 0.003, b.getY() - 0.003, b.getZ() - 0.003);
+        double s = 1.006;
+        int c = fade(1);
+        for (int i = 0; i < 2; i++) {
+            for (int j = 0; j < 2; j++) {
+                line(o.add(0, i * s, j * s), o.add(s, i * s, j * s), 0.008, c);
+                line(o.add(i * s, 0, j * s), o.add(i * s, s, j * s), 0.008, c);
+                line(o.add(i * s, j * s, 0), o.add(i * s, j * s, s), 0.008, c);
+            }
+        }
+    }
+}
