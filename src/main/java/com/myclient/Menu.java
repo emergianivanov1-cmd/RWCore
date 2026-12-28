@@ -19,7 +19,7 @@ public class Menu extends Screen {
             0xFF7B2FF7, 0xFFFFFFFF, 0xFFD63AC8, 0xFF4A4AF0, 0xFF3DB8F5,
             0xFF3CE0C8, 0xFF9BE64A, 0xFFF5CF30, 0xFFE8813A, 0xFFE0204C};
 
-    private record Hit(int x, int y, int w, int h, Runnable action) {}
+    private record Hit(int x, int y, int w, int h, Runnable action, Runnable right) {}
 
     private final List<Hit> hits = new ArrayList<>();
     private Category tab = Category.HUD;
@@ -32,7 +32,6 @@ public class Menu extends Screen {
         super(Component.literal("RWCore client"));
     }
 
-    // без размытия, чтобы не падал FPS
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {}
 
@@ -49,14 +48,14 @@ public class Menu extends Screen {
     private void button(GuiGraphics g, String s, int x, int y, int w, int color, Runnable action) {
         box(g, x, y, w, 16, color);
         g.drawCenteredString(font, s, x + w / 2, y + 4, WHITE);
-        hits.add(new Hit(x, y, w, 16, action));
+        hits.add(new Hit(x, y, w, 16, action, null));
     }
 
     private void dots(GuiGraphics g, int x, int y, int current, IntConsumer pick) {
         for (int color : COLORS) {
             if (color == current) box(g, x - 2, y - 2, 14, 14, GRAY);
             box(g, x, y, 10, 10, color);
-            hits.add(new Hit(x, y - 2, 14, 14, () -> pick.accept(color)));
+            hits.add(new Hit(x, y - 2, 14, 14, () -> pick.accept(color), null));
             x += 16;
         }
     }
@@ -90,7 +89,7 @@ public class Menu extends Screen {
             hits.add(new Hit(8, y, 96, 20, () -> {
                 tab = c;
                 selected = null;
-            }));
+            }, null));
             y += 24;
         }
 
@@ -110,30 +109,32 @@ public class Menu extends Screen {
         g.pose().popMatrix();
     }
         private void drawModules(GuiGraphics g) {
-        int y = 58;
+        int i = 0;
         for (Module m : Client.MODULES) {
             if (m.category != tab) continue;
-            box(g, 118, y, 288, 28, BG);
-            text(g, m.name, 126, y + 5, WHITE);
-            text(g, m.desc, 126, y + 17, GRAY);
-            button(g, "...", 300, y + 6, 22, PANEL, () -> selected = m);
-            box(g, 330, y + 8, 26, 12, m.enabled ? Config.accent : 0xFF2E2745);
-            box(g, m.enabled ? 345 : 331, y + 9, 10, 10, WHITE);
-            hits.add(new Hit(330, y + 6, 26, 16, m::toggle));
-            button(g, keyName(m.key), 366, y + 6, 34, PANEL, () -> binding = k -> m.key = k);
-            y += 32;
+            int x = 118 + (i % 2) * 146;
+            int y = 58 + (i / 2) * 16;
+            box(g, x, y, 124, 14, m.enabled ? Config.accent : BG);
+            text(g, m.name, x + 5, y + 3, WHITE);
+            hits.add(new Hit(x, y, 124, 14, m::toggle, () -> selected = m));
+            box(g, x + 126, y, 16, 14, BG);
+            text(g, "...", x + 130, y + 2, GRAY);
+            hits.add(new Hit(x + 126, y, 16, 14, () -> selected = m, null));
+            i++;
         }
     }
 
     private void drawSettings(GuiGraphics g) {
         Module m = selected;
-        text(g, "Цвет", 120, 66, GRAY);
-        dots(g, 120, 80, m.color, c -> m.color = c);
-        button(g, "Как у клиента", 120, 96, 90, m.color == 0 ? Config.accent : BG, () -> m.color = 0);
-        text(g, "Размер: " + m.size, 120, 124, GRAY);
-        button(g, "-", 200, 120, 20, BG, () -> m.size = Math.max(0.5f, m.size - 0.25f));
-        button(g, "+", 224, 120, 20, BG, () -> m.size = Math.min(3f, m.size + 0.25f));
-        button(g, "Назад", 120, 160, 60, BG, () -> selected = null);
+        text(g, m.desc, 120, 58, GRAY);
+        dots(g, 120, 76, m.color, c -> m.color = c);
+        button(g, "Как у клиента", 120, 94, 90, m.color == 0 ? Config.accent : BG, () -> m.color = 0);
+        text(g, "Размер: " + m.size, 120, 122, GRAY);
+        button(g, "-", 200, 118, 20, BG, () -> m.size = Math.max(0.5f, m.size - 0.25f));
+        button(g, "+", 224, 118, 20, BG, () -> m.size = Math.min(3f, m.size + 0.25f));
+        text(g, "Бинд", 120, 144, GRAY);
+        button(g, keyName(m.key), 200, 140, 44, BG, () -> binding = k -> m.key = k);
+        button(g, "Назад", 120, 164, 60, BG, () -> selected = null);
     }
 
     private void drawMacros(GuiGraphics g) {
@@ -144,7 +145,7 @@ public class Menu extends Screen {
             box(g, 118, y, 242, 18, typing == i ? 0xFF2E2745 : BG);
             String s = font.plainSubstrByWidth(Config.macroText[i], 225);
             text(g, typing == i ? s + "_" : s, 124, y + 5, WHITE);
-            hits.add(new Hit(118, y, 242, 18, () -> typing = n));
+            hits.add(new Hit(118, y, 242, 18, () -> typing = n, null));
             button(g, keyName(Config.macroKey[i]), 366, y + 1, 34, BG, () -> binding = k -> Config.macroKey[n] = k);
         }
     }
@@ -169,21 +170,10 @@ public class Menu extends Screen {
         double my = (event.y() - top) / scale;
         typing = -1;
         binding = null;
-        // правая кнопка по функции открывает настройки
-        if (event.button() == 1 && selected == null) {
-            int y = 58;
-            for (Module m : Client.MODULES) {
-                if (m.category != tab) continue;
-                if (mx >= 118 && mx < 406 && my >= y && my < y + 28) {
-                    selected = m;
-                    return true;
-                }
-                y += 32;
-            }
-        }
         for (Hit h : hits) {
             if (mx >= h.x && mx < h.x + h.w && my >= h.y && my < h.y + h.h) {
-                h.action.run();
+                if (event.button() == 1 && h.right != null) h.right.run();
+                else h.action.run();
                 return true;
             }
         }
