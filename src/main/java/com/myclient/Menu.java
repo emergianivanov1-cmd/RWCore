@@ -85,13 +85,13 @@ public class Menu extends Screen {
 
         int y = 40;
         for (Category c : Category.values()) {
-            box(g, 8, y, 96, 20, c == tab ? Config.accent : PANEL);
-            text(g, c.title, 20, y + 6, WHITE);
-            hits.add(new Hit(8, y, 96, 20, () -> {
+            box(g, 8, y, 96, 17, c == tab ? Config.accent : PANEL);
+            text(g, c.title, 20, y + 5, WHITE);
+            hits.add(new Hit(8, y, 96, 17, () -> {
                 tab = c;
                 selected = null;
             }, null));
-            y += 24;
+            y += 18;
         }
 
         box(g, 112, 40, 300, 148, PANEL);
@@ -112,7 +112,8 @@ public class Menu extends Screen {
         private void drawModules(GuiGraphics g) {
         int i = 0;
         for (Module m : Client.MODULES) {
-            if (m.category != tab) continue;
+            Category category = m instanceof ShiftTap ? Category.COMBAT : m.category;
+            if (category != tab) continue;
             int x = 118 + (i % 2) * 146;
             int y = 58 + (i / 2) * 16;
             box(g, x, y, 124, 14, m.enabled ? Config.accent : BG);
