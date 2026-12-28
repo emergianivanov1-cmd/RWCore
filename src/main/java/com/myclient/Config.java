@@ -29,6 +29,8 @@ public class Config {
             p.setProperty(m.name + ".y", "" + m.y);
             p.setProperty(m.name + ".size", "" + m.size);
             p.setProperty(m.name + ".color", "" + m.color);
+            p.setProperty(m.name + ".style", "" + m.style);
+            p.setProperty(m.name + ".view", "" + m.view);
         }
         for (int i = 0; i < 3; i++) {
             p.setProperty("macro" + i, macroText[i]);
@@ -59,6 +61,8 @@ public class Config {
                 m.y = num(p, m.name + ".y", m.y);
                 m.size = Float.parseFloat(p.getProperty(m.name + ".size", "1"));
                 m.color = num(p, m.name + ".color", 0);
+                m.style = num(p, m.name + ".style", 0);
+                m.view = num(p, m.name + ".view", 0);
             }
             for (int i = 0; i < 3; i++) {
                 macroText[i] = p.getProperty("macro" + i, "");
@@ -79,6 +83,8 @@ public class Config {
             m.y = 5 + i * 12;
             m.size = 1;
             m.color = 0;
+            m.style = 0;
+            m.view = 0;
         }
         for (int i = 0; i < 3; i++) {
             macroText[i] = "";
